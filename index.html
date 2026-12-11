@@ -1,0 +1,1121 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ETH 실시간 평가 & 누적 평단가 트래커</title>
+  <style>
+    :root {
+      --bg: #070b14;
+      --bg-glow: radial-gradient(circle at 18% 8%, rgba(98, 126, 234, 0.16), transparent 42%),
+                 radial-gradient(circle at 85% 22%, rgba(56, 189, 248, 0.10), transparent 38%);
+      --card: rgba(19, 28, 46, 0.88);
+      --card-highlight: linear-gradient(145deg, rgba(30, 44, 74, 0.92), rgba(16, 24, 40, 0.95));
+      --border: rgba(98, 126, 234, 0.24);
+      --border-strong: rgba(98, 126, 234, 0.45);
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --eth-blue: #627eea;
+      --eth-cyan: #38bdf8;
+      --buy: #10b981;
+      --sell: #ef4444;
+      --staking: #f59e0b;
+    }
+    * { box-sizing: border-box; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
+    body {
+      margin: 0;
+      padding: 26px 24px 40px;
+      background-color: var(--bg);
+      background-image: var(--bg-glow);
+      color: var(--text);
+      min-height: 100vh;
+    }
+    .container { max-width: 1120px; margin: 0 auto; }
+
+    /* 상단 헤더 & 이더리움 로고 */
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 18px;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .brand-title {
+      display: flex;
+      align-items: center;
+      gap: 13px;
+    }
+    .eth-logo-badge {
+      width: 42px;
+      height: 42px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, rgba(98, 126, 234, 0.25), rgba(56, 189, 248, 0.14));
+      border: 1px solid rgba(98, 126, 234, 0.5);
+      box-shadow: 0 4px 16px rgba(98, 126, 234, 0.28);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .title-text-group h1 {
+      font-size: 1.42rem;
+      margin: 0;
+      letter-spacing: -0.02em;
+      background: linear-gradient(90deg, #ffffff, #cbd5e1);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+    .title-sub {
+      font-size: 0.78rem;
+      color: #8da2fb;
+      margin-top: 2px;
+      font-weight: 500;
+    }
+
+    /* 실시간 ETH 시세 바 (업비트 원화 + 코인베이스 달러) */
+    .ticker-bar {
+      background: var(--card);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 13px 18px;
+      margin-bottom: 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 12px;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.25);
+    }
+    .ticker-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .live-dot {
+      width: 9px; height: 9px; border-radius: 50%;
+      background: var(--buy);
+      box-shadow: 0 0 10px var(--buy);
+    }
+    .ticker-label { font-size: 0.88rem; color: var(--muted); font-weight: 600; }
+    .ticker-price-wrap { display: inline-flex; align-items: center; gap: 5px; }
+    .ticker-input {
+      background: #080d19;
+      border: 1px solid var(--border);
+      color: var(--eth-cyan);
+      font-size: 1.12rem;
+      font-weight: 800;
+      padding: 5px 10px;
+      border-radius: 8px;
+      width: 148px;
+      text-align: right;
+    }
+    .ticker-input:focus { outline: none; border-color: var(--eth-cyan); }
+    .cb-eth-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      background: rgba(98, 126, 234, 0.14);
+      border: 1px solid rgba(98, 126, 234, 0.38);
+      padding: 5px 11px;
+      border-radius: 8px;
+      font-size: 0.84rem;
+      color: #c7d2fe;
+    }
+    .cb-eth-pill strong { color: #60a5fa; font-size: 0.93rem; }
+    .ticker-right { display: flex; align-items: center; gap: 10px; font-size: 0.8rem; color: var(--muted); }
+
+    .btn-small {
+      background: rgba(98, 126, 234, 0.16);
+      border: 1px solid rgba(98, 126, 234, 0.42);
+      color: #a5b4fc;
+      padding: 5px 11px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.78rem;
+      font-weight: 600;
+      white-space: nowrap;
+      transition: all 0.15s ease;
+    }
+    .btn-small:hover { background: rgba(98, 126, 234, 0.28); color: #ffffff; }
+    .btn-reset {
+      background: rgba(15, 23, 42, 0.6);
+      border: 1px solid var(--border);
+      color: var(--muted);
+      padding: 7px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-size: 0.83rem;
+      transition: all 0.15s ease;
+    }
+    .btn-reset:hover { border-color: var(--sell); color: var(--sell); }
+
+    /* 핵심 결과값 4개 강조 그리드 */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 16px;
+      margin-bottom: 24px;
+    }
+    @media (max-width: 720px) { .summary-grid { grid-template-columns: 1fr; } }
+
+    .hero-card {
+      background: var(--card-highlight);
+      border: 1px solid var(--border-strong);
+      border-radius: 16px;
+      padding: 20px 22px;
+      box-shadow: 0 10px 24px rgba(0, 0, 0, 0.28);
+      position: relative;
+      overflow: hidden;
+      transition: transform 0.15s ease, border-color 0.15s ease;
+    }
+    .hero-card:hover {
+      transform: translateY(-2px);
+      border-color: rgba(129, 140, 248, 0.65);
+    }
+    .hero-card::before {
+      content: "";
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 3px;
+      background: linear-gradient(90deg, var(--eth-blue), #818cf8);
+    }
+    .hero-card:nth-child(2)::before { background: linear-gradient(90deg, #10b981, #34d399); }
+    .hero-card:nth-child(3)::before { background: linear-gradient(90deg, #0ea5e9, #38bdf8); }
+    .hero-card:nth-child(4)::before { background: linear-gradient(90deg, #d97706, #fbbf24); }
+
+    .card-label {
+      font-size: 0.88rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+    }
+    .card-value {
+      font-size: 1.68rem;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      color: #ffffff;
+      word-break: keep-all;
+      font-variant-numeric: tabular-nums;
+    }
+    .staking-value { color: #fbbf24; }
+    .positive { color: var(--buy) !important; }
+    .negative { color: var(--sell) !important; }
+
+    .card-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-top: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .pnl-pill {
+      padding: 3px 9px;
+      border-radius: 6px;
+      font-weight: 700;
+      font-size: 0.8rem;
+      background: rgba(148, 163, 184, 0.12);
+    }
+    .pnl-pill.plus { background: rgba(16, 185, 129, 0.16); color: #34d399; }
+    .pnl-pill.minus { background: rgba(239, 68, 68, 0.16); color: #f87171; }
+
+    .apy-control {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: rgba(8, 13, 25, 0.75);
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      border-radius: 7px;
+      font-size: 0.78rem;
+      color: #fde68a;
+    }
+    .apy-input {
+      width: 54px;
+      padding: 2px 4px;
+      border: none;
+      background: transparent;
+      color: #fbbf24;
+      font-weight: 700;
+      font-size: 0.82rem;
+      text-align: right;
+    }
+    .apy-input:focus { outline: none; border-bottom: 1px solid #fbbf24; }
+    .btn-sync {
+      background: rgba(245, 158, 11, 0.15);
+      border: 1px solid rgba(245, 158, 11, 0.4);
+      color: #fbbf24;
+      border-radius: 5px;
+      padding: 2px 7px;
+      font-size: 0.72rem;
+      cursor: pointer;
+    }
+    .btn-sync:hover { background: rgba(245, 158, 11, 0.28); }
+
+    /* 입력 및 직접 수정 패널 */
+    .panel-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; margin-bottom: 24px; }
+    @media (max-width: 720px) { .panel-grid { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--card);
+      backdrop-filter: blur(10px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px;
+    }
+    h2 { font-size: 1.04rem; margin: 0 0 14px 0; color: #e2e8f0; }
+    .form-group { margin-bottom: 12px; }
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; }
+    .form-group input {
+      width: 100%; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: #080d19; color: var(--text); font-size: 0.95rem;
+    }
+    .form-group input:focus { outline: none; border-color: var(--eth-blue); }
+
+    .calc-preview {
+      font-size: 0.82rem;
+      color: #a5b4fc;
+      background: rgba(98, 126, 234, 0.12);
+      padding: 9px 12px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .calc-preview.staking-preview {
+      color: #fde68a;
+      background: rgba(245, 158, 11, 0.12);
+    }
+
+    .type-toggle { display: grid; grid-template-columns: 1fr 1fr 1.15fr; gap: 8px; margin-bottom: 14px; }
+    .type-btn {
+      padding: 10px 6px; border-radius: 8px; border: 1px solid var(--border);
+      background: #080d19; color: var(--muted); font-weight: 600; font-size: 0.88rem; cursor: pointer;
+    }
+    .type-btn.active-buy { background: rgba(16, 185, 129, 0.15); border-color: var(--buy); color: var(--buy); }
+    .type-btn.active-sell { background: rgba(239, 68, 68, 0.15); border-color: var(--sell); color: var(--sell); }
+    .type-btn.active-staking { background: rgba(245, 158, 11, 0.18); border-color: var(--staking); color: #fbbf24; }
+
+    .btn-primary {
+      width: 100%; padding: 11px; border-radius: 8px; border: none;
+      background: linear-gradient(90deg, var(--eth-blue), #4f46e5);
+      color: white; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+    }
+    .btn-primary.staking-submit { background: linear-gradient(90deg, #d97706, #b45309); color: #fff; }
+    .btn-primary:hover { opacity: 0.93; }
+    .btn-secondary {
+      width: 100%; padding: 11px; border-radius: 8px; border: 1px solid var(--eth-blue);
+      background: rgba(98, 126, 234, 0.08); color: #a5b4fc; font-weight: 600; font-size: 0.95rem; cursor: pointer;
+    }
+    .btn-secondary:hover { background: rgba(98, 126, 234, 0.2); color: #fff; }
+
+    /* 누적 거래 기록 바로 위 2줄 시장 배너 */
+    .market-banner {
+      background: linear-gradient(135deg, rgba(19, 28, 46, 0.95), rgba(13, 20, 35, 0.98));
+      border: 1px solid var(--border-strong);
+      border-radius: 14px;
+      padding: 14px 18px;
+      margin-bottom: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22);
+    }
+    .banner-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .banner-row-items {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      flex: 1;
+    }
+    .banner-tag {
+      font-size: 0.76rem;
+      font-weight: 700;
+      color: #93c5fd;
+      background: rgba(59, 130, 246, 0.14);
+      border: 1px solid rgba(59, 130, 246, 0.35);
+      padding: 4px 9px;
+      border-radius: 6px;
+      white-space: nowrap;
+    }
+    .banner-tag.dom-tag {
+      color: #c4b5fd;
+      background: rgba(139, 92, 246, 0.14);
+      border-color: rgba(139, 92, 246, 0.35);
+    }
+    .cb-coin-item {
+      display: inline-flex;
+      align-items: baseline;
+      gap: 6px;
+      font-size: 0.84rem;
+      padding: 5px 10px;
+      border-radius: 7px;
+      background: rgba(8, 13, 25, 0.78);
+      border: 1px solid rgba(98, 126, 234, 0.25);
+    }
+    .cb-coin-item.metric-item {
+      background: rgba(98, 126, 234, 0.12);
+      border-color: rgba(129, 140, 248, 0.38);
+    }
+    .cb-coin-sym { font-weight: 700; color: #cbd5e1; font-size: 0.78rem; }
+    .cb-coin-price { font-weight: 700; color: #38bdf8; font-variant-numeric: tabular-nums; }
+    .cb-metric-val { font-weight: 700; color: #c4b5fd; font-variant-numeric: tabular-nums; }
+
+    /* 누적 거래 내역 테이블 */
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { padding: 12px 10px; text-align: right; border-bottom: 1px solid var(--border); font-variant-numeric: tabular-nums; }
+    th:first-child, td:first-child, th:nth-child(2), td:nth-child(2) { text-align: left; }
+    th { color: var(--muted); font-weight: 500; font-size: 0.82rem; }
+    .badge { padding: 3px 8px; border-radius: 6px; font-size: 0.78rem; font-weight: 600; white-space: nowrap; }
+    .badge-buy { background: rgba(16, 185, 129, 0.15); color: var(--buy); }
+    .badge-sell { background: rgba(239, 68, 68, 0.15); color: var(--sell); }
+    .badge-staking { background: rgba(245, 158, 11, 0.18); color: #fbbf24; }
+    .badge-edit { background: rgba(98, 126, 234, 0.22); color: #a5b4fc; }
+    .btn-del { background: transparent; border: none; color: var(--muted); cursor: pointer; font-size: 0.85rem; }
+    .btn-del:hover { color: var(--sell); }
+    .empty-msg { text-align: center; color: var(--muted); padding: 28px 0; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- 상단 헤더 (이더리움 로고 포함) -->
+    <header>
+      <div class="brand-title">
+        <div class="eth-logo-badge" aria-label="Ethereum Logo">
+          <svg width="24" height="24" viewBox="0 0 256 417" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid">
+            <path fill="#8A92B2" d="M127.961 0l-2.795 9.5v275.668l2.795 2.79 127.962-75.638z"/>
+            <path fill="#62688F" d="M127.962 0L0 212.32l127.962 75.639V154.158z"/>
+            <path fill="#8A92B2" d="M127.961 312.187l-1.575 1.92v98.199l1.575 4.6L256 236.587z"/>
+            <path fill="#62688F" d="M127.962 416.905v-104.72L0 236.585z"/>
+            <path fill="#454A75" d="M127.961 287.958l127.96-75.637-127.96-58.162z"/>
+            <path fill="#8A92B2" d="M0 212.32l127.96 75.638v-133.8z"/>
+          </svg>
+        </div>
+        <div class="title-text-group">
+          <h1>ETH 실시간 평가 & 누적 평단가 트래커</h1>
+          <div class="title-sub">Ethereum Portfolio & Solo Staking Cost-Basis Ledger</div>
+        </div>
+      </div>
+      <div>
+        <button class="btn-reset" onclick="resetAll()">전체 초기화</button>
+      </div>
+    </header>
+
+    <!-- 실시간 ETH 시세 바 (업비트 원화 + 코인베이스 달러) -->
+    <div class="ticker-bar">
+      <div class="ticker-left">
+        <span class="live-dot"></span>
+        <span class="ticker-label">업비트 ETH 현재가</span>
+        <div class="ticker-price-wrap">
+          <input type="number" id="livePriceInput" class="ticker-input" placeholder="시세 입력" step="any" oninput="onManualLivePriceChange()" />
+          <span style="font-weight:700; color:#e2e8f0;">원</span>
+        </div>
+        <div class="cb-eth-pill" title="코인베이스 현물 ETH-USD 실시간 시세">
+          <span>Coinbase:</span>
+          <strong id="cbEthHeroPrice">조회 중...</strong>
+        </div>
+        <button type="button" class="btn-small" onclick="refreshAllPrices()">시세 갱신</button>
+      </div>
+      <div class="ticker-right">
+        <span id="livePriceStatus">실시간 시세 불러오는 중...</span>
+      </div>
+    </div>
+
+    <!-- 핵심 결과값 4개 강조 카드 -->
+    <div class="summary-grid">
+      <div class="hero-card">
+        <div class="card-label">현재 평균 매수단가</div>
+        <div class="card-value" id="statAvgPrice">0 원</div>
+        <div class="card-sub" id="subDilutedAvg">1 ETH당 기준 평단가</div>
+      </div>
+      <div class="hero-card">
+        <div class="card-label">현재 보유 수량</div>
+        <div class="card-value" id="statQty">0 ETH</div>
+        <div class="card-sub">소수점 8자리 정밀 반영</div>
+      </div>
+      <div class="hero-card">
+        <div class="card-label">
+          <span>총 매수 금액 / 업비트 기준 평가</span>
+          <span class="pnl-pill" id="statPnlBadge">0 원 (0.00%)</span>
+        </div>
+        <div class="card-value" id="statTotalCost">0 원</div>
+        <div class="card-sub">
+          <span>현재 평가금액(업비트): <strong id="statEvalValue" style="color:#e2e8f0;">0 원</strong></span>
+        </div>
+      </div>
+      <div class="hero-card">
+        <div class="card-label">
+          <span>누적 수령 스테이킹 보상</span>
+          <div class="apy-control" title="이더리움 네트워크 기본(솔로 스테이킹) 연 보상률">
+            <span>연</span>
+            <input type="number" id="apyInput" class="apy-input" value="2.57" step="0.01" oninput="onManualApyChange()" />
+            <span>%</span>
+            <button type="button" class="btn-sync" onclick="fetchSoloStakingApy()">갱신</button>
+          </div>
+        </div>
+        <div class="card-value staking-value" id="statCumStaking">+0 ETH</div>
+        <div class="card-sub">
+          <span>예상 1년치 보상: <strong id="statAnnualReward" style="color:#fde68a;">+0 ETH</strong> <span id="statRewardKrw">(약 0 원)</span></span>
+          <span id="apyStatusText" style="font-size:0.75rem;">솔로 스테이킹 기준</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 입력 및 직접 수정 패널 -->
+    <div class="panel-grid">
+      <div class="card">
+        <h2>새 기록 추가 (매수 · 매도 · 스테이킹 보상)</h2>
+        <div class="type-toggle">
+          <button type="button" id="btnTypeBuy" class="type-btn active-buy" onclick="setTradeType('buy')">매수 (Buy)</button>
+          <button type="button" id="btnTypeSell" class="type-btn" onclick="setTradeType('sell')">매도 (Sell)</button>
+          <button type="button" id="btnTypeStaking" class="type-btn" onclick="setTradeType('staking')">스테이킹 보상</button>
+        </div>
+
+        <div id="tradeInputsWrap">
+          <div class="form-group">
+            <label>거래 단가 (1 ETH당 원화 가격)</label>
+            <input type="number" id="tradePrice" placeholder="예: 4500000" step="any" oninput="updateQtyPreview()" />
+          </div>
+          <div class="form-group">
+            <label>거래 금액 (원)</label>
+            <input type="number" id="tradeAmount" placeholder="예: 1000000" step="any" oninput="updateQtyPreview()" />
+          </div>
+          <div class="calc-preview">
+            <span>자동 계산 체결 수량 (8자리)</span>
+            <strong id="previewQty">0 ETH</strong>
+          </div>
+        </div>
+
+        <div id="stakingInputsWrap" style="display: none;">
+          <div class="form-group">
+            <label>수령한 스테이킹 보상 수량 (ETH, 최대 소수점 8자리)</label>
+            <input type="number" id="stakingRewardQty" placeholder="예: 0.00123456" step="0.00000001" oninput="updateStakingPreview()" />
+          </div>
+          <div class="calc-preview staking-preview">
+            <span>0원 매수 반영 시 예상 평단가</span>
+            <strong id="previewStakingAvg">0 원</strong>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label>메모 (선택)</label>
+          <input type="text" id="tradeMemo" placeholder="예: 분할 매수 / 스테이킹 이자 수령" />
+        </div>
+        <button id="btnSubmitRecord" class="btn-primary" onclick="addTrade()">기록 추가 및 누적 반영</button>
+      </div>
+
+      <div class="card">
+        <h2>전체 평균단가 / 수량 / 누적 보상 직접 수정</h2>
+        <p style="font-size: 0.82rem; color: var(--muted); margin-top: 0; line-height: 1.5;">
+          현재 평균단가, 총 보유 수량, 그리고 지금까지 받은 누적 스테이킹 보상 수량(소수점 8자리까지)을 직접 덮어쓸 수 있습니다.
+        </p>
+        <div class="form-group">
+          <label>수정할 평균단가 (원)</label>
+          <input type="number" id="overrideAvg" placeholder="새 평균단가 입력" step="any" />
+        </div>
+        <div class="form-group">
+          <label>수정할 총 보유 수량 (ETH, 최대 소수점 8자리)</label>
+          <input type="number" id="overrideQty" placeholder="새 보유 수량 입력 (예: 1.23456789)" step="0.00000001" />
+        </div>
+        <div class="form-group">
+          <label>수정할 누적 스테이킹 보상 수량 (ETH, 최대 소수점 8자리)</label>
+          <input type="number" id="overrideStaking" placeholder="지금까지 받은 총 스테이킹 보상 (예: 0.01234567)" step="0.00000001" />
+        </div>
+        <button class="btn-secondary" onclick="applyManualOverride()">현재 상태 덮어쓰기</button>
+      </div>
+    </div>
+
+    <!-- 누적 거래 기록 바로 위 2줄 시장 배너 -->
+    <div class="market-banner">
+      <!-- 1번째 줄: 코인베이스 주요 코인 달러 가격 -->
+      <div class="banner-row">
+        <div class="banner-row-items">
+          <span class="banner-tag">Coinbase USD</span>
+          <div class="cb-coin-item"><span class="cb-coin-sym">BTC</span><span class="cb-coin-price" id="cbPrice-BTC">-</span></div>
+          <div class="cb-coin-item"><span class="cb-coin-sym">ETH</span><span class="cb-coin-price" id="cbPrice-ETH">-</span></div>
+          <div class="cb-coin-item"><span class="cb-coin-sym">SOL</span><span class="cb-coin-price" id="cbPrice-SOL">-</span></div>
+          <div class="cb-coin-item"><span class="cb-coin-sym">XRP</span><span class="cb-coin-price" id="cbPrice-XRP">-</span></div>
+          <div class="cb-coin-item"><span class="cb-coin-sym">HYPE</span><span class="cb-coin-price" id="cbPrice-HYPE">-</span></div>
+          <div class="cb-coin-item"><span class="cb-coin-sym">ZEC</span><span class="cb-coin-price" id="cbPrice-ZEC">-</span></div>
+        </div>
+        <button type="button" class="btn-small" onclick="fetchAllBannerMetrics()">배너 갱신</button>
+      </div>
+      <!-- 2번째 줄: BTC.D, ETH.D, ETH/BTC -->
+      <div class="banner-row">
+        <div class="banner-row-items">
+          <span class="banner-tag dom-tag">Market Dominance & Ratio</span>
+          <div class="cb-coin-item metric-item"><span class="cb-coin-sym">BTC.D</span><span class="cb-metric-val" id="metric-BTCD">-</span></div>
+          <div class="cb-coin-item metric-item"><span class="cb-coin-sym">ETH.D</span><span class="cb-metric-val" id="metric-ETHD">-</span></div>
+          <div class="cb-coin-item metric-item"><span class="cb-coin-sym">ETH/BTC</span><span class="cb-metric-val" id="metric-ETHBTC">-</span></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 누적 거래 내역 테이블 -->
+    <div class="card" style="overflow-x: auto;">
+      <h2>누적 거래 및 보상 내역</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>구분</th>
+            <th>메모 / 일시</th>
+            <th>거래 단가</th>
+            <th>거래 금액</th>
+            <th>변동 수량</th>
+            <th>반영 후 평단가</th>
+            <th>반영 후 수량</th>
+            <th>삭제</th>
+          </tr>
+        </thead>
+        <tbody id="ledgerBody"></tbody>
+      </table>
+      <div id="emptyState" class="empty-msg">아직 입력된 거래 내역이 없습니다.</div>
+    </div>
+  </div>
+
+  <script>
+    const STORAGE_KEY = 'eth_avg_tracker_v9';
+    const APY_STORAGE_KEY = 'eth_solo_staking_apy_v9';
+    const LIVE_PRICE_KEY = 'eth_live_price_v9';
+    const CB_COINS = ['BTC', 'ETH', 'SOL', 'XRP', 'HYPE', 'ZEC'];
+
+    let tradeType = 'buy';
+    let events = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]');
+    let stakingApy = parseFloat(localStorage.getItem(APY_STORAGE_KEY)) || 2.57;
+    let liveEthPrice = parseFloat(localStorage.getItem(LIVE_PRICE_KEY)) || 0;
+    let latestAvg = 0;
+    let latestQty = 0;
+    let latestCumStaking = 0;
+
+    document.getElementById('apyInput').value = stakingApy.toFixed(2);
+    if (liveEthPrice > 0) {
+      document.getElementById('livePriceInput').value = Math.round(liveEthPrice);
+    }
+
+    function setTradeType(type) {
+      tradeType = type;
+      document.getElementById('btnTypeBuy').className = type === 'buy' ? 'type-btn active-buy' : 'type-btn';
+      document.getElementById('btnTypeSell').className = type === 'sell' ? 'type-btn active-sell' : 'type-btn';
+      document.getElementById('btnTypeStaking').className = type === 'staking' ? 'type-btn active-staking' : 'type-btn';
+
+      const tradeWrap = document.getElementById('tradeInputsWrap');
+      const stakingWrap = document.getElementById('stakingInputsWrap');
+      const submitBtn = document.getElementById('btnSubmitRecord');
+
+      if (type === 'staking') {
+        tradeWrap.style.display = 'none';
+        stakingWrap.style.display = 'block';
+        submitBtn.textContent = '스테이킹 보상 반영 (0원 매수)';
+        submitBtn.className = 'btn-primary staking-submit';
+        updateStakingPreview();
+      } else {
+        tradeWrap.style.display = 'block';
+        stakingWrap.style.display = 'none';
+        submitBtn.textContent = '기록 추가 및 누적 반영';
+        submitBtn.className = 'btn-primary';
+      }
+    }
+
+    function formatKRW(num) {
+      return Math.round(num).toLocaleString('ko-KR') + ' 원';
+    }
+
+    function formatETH(num) {
+      if (!isFinite(num) || Math.abs(num) < 1e-12) return '0 ETH';
+      const fixed8 = Number(num.toFixed(8));
+      return fixed8.toLocaleString('en-US', {
+        minimumFractionDigits: 0,
+        maximumFractionDigits: 8
+      }) + ' ETH';
+    }
+
+    function toPlain8Decimals(num) {
+      if (!isFinite(num) || num <= 0) return '';
+      return parseFloat(num.toFixed(8)).toString();
+    }
+
+    function formatUSD(num) {
+      if (!isFinite(num)) return '-';
+      if (num >= 1000) {
+        return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      } else if (num >= 1) {
+        return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
+      } else {
+        return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 4, maximumFractionDigits: 4 });
+      }
+    }
+
+    function updateQtyPreview() {
+      const price = parseFloat(document.getElementById('tradePrice').value);
+      const amount = parseFloat(document.getElementById('tradeAmount').value);
+      const previewEl = document.getElementById('previewQty');
+
+      if (!isNaN(price) && price > 0 && !isNaN(amount) && amount > 0) {
+        previewEl.textContent = formatETH(amount / price);
+      } else {
+        previewEl.textContent = '0 ETH';
+      }
+    }
+
+    function updateStakingPreview() {
+      const rewardQty = parseFloat(document.getElementById('stakingRewardQty').value);
+      const previewEl = document.getElementById('previewStakingAvg');
+      const totalCost = latestAvg * latestQty;
+
+      if (!isNaN(rewardQty) && rewardQty > 0 && (latestQty + rewardQty) > 0) {
+        const nextAvg = totalCost / (latestQty + rewardQty);
+        previewEl.textContent = formatKRW(nextAvg);
+      } else {
+        previewEl.textContent = latestAvg > 0 ? formatKRW(latestAvg) : '0 원';
+      }
+    }
+
+    async function fetchCoinbasePair(pair) {
+      try {
+        const res = await fetch(`https://api.coinbase.com/v2/prices/${pair}/spot`);
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.data && json.data.amount) {
+            return parseFloat(json.data.amount);
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const res2 = await fetch(`https://api.exchange.coinbase.com/products/${pair}/ticker`);
+        if (res2.ok) {
+          const json2 = await res2.json();
+          if (json2 && json2.price) {
+            return parseFloat(json2.price);
+          }
+        }
+      } catch (e2) {}
+
+      return null;
+    }
+
+    async function fetchDominanceMetrics() {
+      try {
+        const res = await fetch('https://api.coingecko.com/api/v3/global');
+        if (res.ok) {
+          const json = await res.json();
+          const pctMap = json && json.data && json.data.market_cap_percentage;
+          if (pctMap) {
+            if (typeof pctMap.btc === 'number') {
+              document.getElementById('metric-BTCD').textContent = pctMap.btc.toFixed(2) + '%';
+            }
+            if (typeof pctMap.eth === 'number') {
+              document.getElementById('metric-ETHD').textContent = pctMap.eth.toFixed(2) + '%';
+            }
+            return;
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const res2 = await fetch('https://api.coincap.io/v2/assets?limit=50');
+        if (res2.ok) {
+          const json2 = await res2.json();
+          if (Array.isArray(json2.data) && json2.data.length > 0) {
+            const totalCap = json2.data.reduce((acc, a) => acc + parseFloat(a.marketCapUsd || 0), 0);
+            const btcAsset = json2.data.find(a => a.symbol === 'BTC');
+            const ethAsset = json2.data.find(a => a.symbol === 'ETH');
+            if (totalCap > 0 && btcAsset && ethAsset) {
+              document.getElementById('metric-BTCD').textContent = ((parseFloat(btcAsset.marketCapUsd) / totalCap) * 100).toFixed(2) + '%';
+              document.getElementById('metric-ETHD').textContent = ((parseFloat(ethAsset.marketCapUsd) / totalCap) * 100).toFixed(2) + '%';
+            }
+          }
+        }
+      } catch (e2) {}
+    }
+
+    async function fetchAllBannerMetrics() {
+      const usdResults = {};
+
+      await Promise.all([
+        ...CB_COINS.map(async (sym) => {
+          const el = document.getElementById(`cbPrice-${sym}`);
+          const price = await fetchCoinbasePair(`${sym}-USD`);
+          usdResults[sym] = price;
+          if (price !== null && !isNaN(price)) {
+            const formatted = formatUSD(price);
+            if (el) el.textContent = formatted;
+            if (sym === 'ETH') {
+              document.getElementById('cbEthHeroPrice').textContent = formatted;
+            }
+          } else {
+            if (el && el.textContent === '-') el.textContent = 'N/A';
+            if (sym === 'ETH') {
+              document.getElementById('cbEthHeroPrice').textContent = '조회 불가';
+            }
+          }
+        }),
+        fetchDominanceMetrics()
+      ]);
+
+      const ethBtcEl = document.getElementById('metric-ETHBTC');
+      let ethBtcRate = await fetchCoinbasePair('ETH-BTC');
+      if ((ethBtcRate === null || isNaN(ethBtcRate)) && usdResults['ETH'] && usdResults['BTC']) {
+        ethBtcRate = usdResults['ETH'] / usdResults['BTC'];
+      }
+      if (ethBtcRate !== null && isFinite(ethBtcRate)) {
+        ethBtcEl.textContent = ethBtcRate.toFixed(5);
+      } else if (ethBtcEl.textContent === '-') {
+        ethBtcEl.textContent = 'N/A';
+      }
+    }
+
+    async function fetchUpbitLivePrice() {
+      const statusEl = document.getElementById('livePriceStatus');
+      statusEl.textContent = '업비트 시세 조회 중...';
+
+      try {
+        const res = await fetch('https://api.upbit.com/v1/ticker?markets=KRW-ETH');
+        if (!res.ok) throw new Error('Upbit API error');
+        const data = await res.json();
+        if (Array.isArray(data) && data[0] && typeof data[0].trade_price === 'number') {
+          liveEthPrice = data[0].trade_price;
+          document.getElementById('livePriceInput').value = Math.round(liveEthPrice);
+          localStorage.setItem(LIVE_PRICE_KEY, liveEthPrice.toString());
+          statusEl.textContent = `업비트·코인베이스 실시간 (${new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', second: '2-digit' })})`;
+          updateValuationAndStaking();
+          return;
+        }
+        throw new Error('Invalid ticker payload');
+      } catch (err) {
+        statusEl.textContent = '업비트 자동 조회 실패 — 현재가를 직접 입력해 주세요';
+        updateValuationAndStaking();
+      }
+    }
+
+    function refreshAllPrices() {
+      fetchUpbitLivePrice();
+      fetchAllBannerMetrics();
+    }
+
+    function onManualLivePriceChange() {
+      const val = parseFloat(document.getElementById('livePriceInput').value);
+      if (!isNaN(val) && val >= 0) {
+        liveEthPrice = val;
+        localStorage.setItem(LIVE_PRICE_KEY, liveEthPrice.toString());
+        document.getElementById('livePriceStatus').textContent = '사용자 직접 입력 업비트 현재가 적용 중';
+        updateValuationAndStaking();
+      }
+    }
+
+    async function fetchSoloStakingApy() {
+      const statusEl = document.getElementById('apyStatusText');
+      statusEl.textContent = '수익률 조회 중...';
+
+      try {
+        const res = await fetch('https://beaconcha.in/api/v1/ethstore/latest');
+        if (res.ok) {
+          const json = await res.json();
+          if (json && json.data && typeof json.data.apr === 'number') {
+            const soloApr = Number((json.data.apr * 100).toFixed(2));
+            if (soloApr > 0 && soloApr < 20) {
+              stakingApy = soloApr;
+              document.getElementById('apyInput').value = stakingApy.toFixed(2);
+              localStorage.setItem(APY_STORAGE_KEY, stakingApy.toString());
+              statusEl.textContent = 'ETH.STORE 실시간';
+              updateValuationAndStaking();
+              return;
+            }
+          }
+        }
+      } catch (e) {}
+
+      try {
+        const res2 = await fetch('https://yields.llama.fi/pools');
+        if (!res2.ok) throw new Error('Network error');
+        const json2 = await res2.json();
+        const ethPool = json2.data.find(
+          (p) => p.project === 'lido' && p.symbol === 'STETH' && p.chain === 'Ethereum'
+        );
+
+        if (ethPool && typeof ethPool.apy === 'number') {
+          const grossNetworkApy = Number((ethPool.apy / 0.9).toFixed(2));
+          stakingApy = grossNetworkApy;
+          document.getElementById('apyInput').value = stakingApy.toFixed(2);
+          localStorage.setItem(APY_STORAGE_KEY, stakingApy.toString());
+          statusEl.textContent = '솔로 스테이킹 실시간';
+          updateValuationAndStaking();
+          return;
+        }
+        throw new Error('Pool not found');
+      } catch (err) {
+        statusEl.textContent = '솔로 스테이킹 기준 2.57%';
+        updateValuationAndStaking();
+      }
+    }
+
+    function onManualApyChange() {
+      const val = parseFloat(document.getElementById('apyInput').value);
+      if (!isNaN(val) && val >= 0) {
+        stakingApy = val;
+        localStorage.setItem(APY_STORAGE_KEY, stakingApy.toString());
+        document.getElementById('apyStatusText').textContent = '직접 입력 이율';
+        updateValuationAndStaking();
+      }
+    }
+
+    function updateValuationAndStaking() {
+      const totalCost = latestAvg * latestQty;
+      const evalValue = liveEthPrice * latestQty;
+      const pnl = evalValue - totalCost;
+      const pnlPct = totalCost > 0 ? (pnl / totalCost) * 100 : 0;
+
+      document.getElementById('statEvalValue').textContent = formatKRW(evalValue);
+
+      const pnlBadge = document.getElementById('statPnlBadge');
+      if (latestQty > 0 && liveEthPrice > 0 && totalCost > 0) {
+        const sign = pnl > 0 ? '+' : '';
+        pnlBadge.textContent = `${sign}${formatKRW(pnl)} (${sign}${pnlPct.toFixed(2)}%)`;
+        pnlBadge.className = 'pnl-pill ' + (pnl > 0 ? 'plus' : pnl < 0 ? 'minus' : '');
+      } else {
+        pnlBadge.textContent = '0 원 (0.00%)';
+        pnlBadge.className = 'pnl-pill';
+      }
+
+      document.getElementById('statCumStaking').textContent = '+' + formatETH(latestCumStaking);
+
+      const annualRewardEth = latestQty * (stakingApy / 100);
+      const refPrice = liveEthPrice > 0 ? liveEthPrice : latestAvg;
+      const rewardValueKrw = annualRewardEth * refPrice;
+
+      document.getElementById('statAnnualReward').textContent = '+' + formatETH(annualRewardEth);
+      document.getElementById('statRewardKrw').textContent = `(약 ${formatKRW(rewardValueKrw)})`;
+
+      const subAvgEl = document.getElementById('subDilutedAvg');
+      if (latestQty > 0 && annualRewardEth > 0) {
+        const dilutedAvg = totalCost / (latestQty + annualRewardEth);
+        subAvgEl.textContent = `1년 보상 추가 반영 시 예상 평단 약 ${formatKRW(dilutedAvg)}`;
+      } else {
+        subAvgEl.textContent = '1 ETH당 기준 평단가';
+      }
+    }
+
+    function recalculateAll() {
+      let currentAvg = 0;
+      let currentQty = 0;
+      let currentCumStaking = 0;
+
+      const computedRows = events.map((ev) => {
+        if (ev.type === 'override') {
+          currentAvg = ev.price;
+          currentQty = ev.qty;
+          if (typeof ev.stakingTotal === 'number') {
+            currentCumStaking = ev.stakingTotal;
+          }
+        } else if (ev.type === 'buy') {
+          const prevCost = currentAvg * currentQty;
+          const addCost = ev.amount;
+          currentQty += ev.qty;
+          currentAvg = currentQty > 0 ? (prevCost + addCost) / currentQty : 0;
+        } else if (ev.type === 'staking') {
+          const prevCost = currentAvg * currentQty;
+          currentQty += ev.qty;
+          currentAvg = currentQty > 0 ? prevCost / currentQty : 0;
+          currentCumStaking += ev.qty;
+        } else if (ev.type === 'sell') {
+          const sellQty = Math.min(ev.qty, currentQty);
+          currentQty -= sellQty;
+          if (currentQty <= 1e-11) {
+            currentQty = 0;
+            currentAvg = 0;
+          }
+        }
+
+        return {
+          ...ev,
+          afterAvg: currentAvg,
+          afterQty: currentQty,
+          afterStaking: currentCumStaking
+        };
+      });
+
+      latestAvg = currentAvg;
+      latestQty = currentQty;
+      latestCumStaking = currentCumStaking;
+
+      document.getElementById('statAvgPrice').textContent = formatKRW(currentAvg);
+      document.getElementById('statQty').textContent = formatETH(currentQty);
+      document.getElementById('statTotalCost').textContent = formatKRW(currentAvg * currentQty);
+
+      document.getElementById('overrideAvg').value = currentAvg > 0 ? Math.round(currentAvg) : '';
+      document.getElementById('overrideQty').value = toPlain8Decimals(currentQty);
+      document.getElementById('overrideStaking').value = toPlain8Decimals(currentCumStaking);
+
+      updateValuationAndStaking();
+      updateStakingPreview();
+      renderTable(computedRows);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(events));
+    }
+
+    function renderTable(rows) {
+      const tbody = document.getElementById('ledgerBody');
+      const emptyState = document.getElementById('emptyState');
+      tbody.innerHTML = '';
+
+      if (rows.length === 0) {
+        emptyState.style.display = 'block';
+        return;
+      }
+      emptyState.style.display = 'none';
+
+      rows.slice().reverse().forEach((row) => {
+        const tr = document.createElement('tr');
+        let badge = '';
+        if (row.type === 'buy') badge = '<span class="badge badge-buy">매수</span>';
+        else if (row.type === 'sell') badge = '<span class="badge badge-sell">매도</span>';
+        else if (row.type === 'staking') badge = '<span class="badge badge-staking">스테이킹 보상</span>';
+        else badge = '<span class="badge badge-edit">직접수정</span>';
+
+        const priceText = row.type === 'staking' ? '0 원 (무상)' : formatKRW(row.price);
+        const amountText = row.type === 'override' ? '-' : formatKRW(row.amount);
+        const qtyPrefix = row.type === 'override' ? '=' : (row.type === 'sell' ? '-' : '+');
+
+        const memoExtra = (row.type === 'override' && typeof row.stakingTotal === 'number')
+          ? ` (누적보상 ${formatETH(row.stakingTotal)})`
+          : '';
+
+        tr.innerHTML = `
+          <td>${badge}</td>
+          <td><div style="font-weight:500;">${(row.memo || '-') + memoExtra}</div><div style="font-size:0.75rem;color:var(--muted);">${row.date}</div></td>
+          <td>${priceText}</td>
+          <td>${amountText}</td>
+          <td>${qtyPrefix}${formatETH(row.qty)}</td>
+          <td style="font-weight:700;color:#fff;">${formatKRW(row.afterAvg)}</td>
+          <td style="font-weight:600;">${formatETH(row.afterQty)}</td>
+          <td><button class="btn-del" onclick="deleteEvent('${row.id}')">✕</button></td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function addTrade() {
+      const memo = document.getElementById('tradeMemo').value.trim();
+      const nowStr = new Date().toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' });
+
+      if (tradeType === 'staking') {
+        const rewardQty = parseFloat(document.getElementById('stakingRewardQty').value);
+        if (isNaN(rewardQty) || rewardQty <= 0) {
+          alert('올바른 스테이킹 보상 수량(ETH)을 입력해 주세요.');
+          return;
+        }
+
+        events.push({
+          id: Date.now().toString(),
+          type: 'staking',
+          price: 0,
+          amount: 0,
+          qty: Number(rewardQty.toFixed(8)),
+          memo: memo || '스테이킹 보상 수령',
+          date: nowStr
+        });
+
+        document.getElementById('stakingRewardQty').value = '';
+        document.getElementById('tradeMemo').value = '';
+        recalculateAll();
+        return;
+      }
+
+      const price = parseFloat(document.getElementById('tradePrice').value);
+      const amount = parseFloat(document.getElementById('tradeAmount').value);
+
+      if (isNaN(price) || price <= 0 || isNaN(amount) || amount <= 0) {
+        alert('올바른 거래 단가와 거래 금액을 입력해 주세요.');
+        return;
+      }
+
+      const qty = Number((amount / price).toFixed(8));
+      const currentQty = events.length > 0 ? getCurrentQty() : 0;
+
+      if (tradeType === 'sell' && qty > currentQty + 1e-11) {
+        alert(`매도 수량(${formatETH(qty)})이 현재 보유 수량(${formatETH(currentQty)})보다 많습니다.`);
+        return;
+      }
+
+      events.push({
+        id: Date.now().toString(),
+        type: tradeType,
+        price,
+        amount,
+        qty,
+        memo: memo || (tradeType === 'buy' ? '매수 체결' : '매도 체결'),
+        date: nowStr
+      });
+
+      document.getElementById('tradePrice').value = '';
+      document.getElementById('tradeAmount').value = '';
+      document.getElementById('tradeMemo').value = '';
+      updateQtyPreview();
+      recalculateAll();
+    }
+
+    function applyManualOverride() {
+      const price = parseFloat(document.getElementById('overrideAvg').value);
+      const qty = parseFloat(document.getElementById('overrideQty').value);
+      const stakingInputVal = document.getElementById('overrideStaking').value.trim();
+      const stakingTotal = stakingInputVal === '' ? latestCumStaking : parseFloat(stakingInputVal);
+
+      if (isNaN(price) || price < 0 || isNaN(qty) || qty < 0 || isNaN(stakingTotal) || stakingTotal < 0) {
+        alert('0 이상의 유효한 평균단가, 보유 수량, 누적 스테이킹 보상을 입력해 주세요.');
+        return;
+      }
+
+      events.push({
+        id: Date.now().toString(),
+        type: 'override',
+        price,
+        amount: price * qty,
+        qty: Number(qty.toFixed(8)),
+        stakingTotal: Number(stakingTotal.toFixed(8)),
+        memo: '잔고 직접 수정',
+        date: new Date().toLocaleString('ko-KR', { month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' })
+      });
+
+      recalculateAll();
+    }
+
+    function getCurrentQty() {
+      let q = 0;
+      events.forEach(ev => {
+        if (ev.type === 'override') q = ev.qty;
+        else if (ev.type === 'buy' || ev.type === 'staking') q += ev.qty;
+        else if (ev.type === 'sell') q = Math.max(0, q - ev.qty);
+      });
+      return q;
+    }
+
+    function deleteEvent(id) {
+      events = events.filter(ev => ev.id !== id);
+      recalculateAll();
+    }
+
+    function resetAll() {
+      if (confirm('모든 거래 내역과 설정을 초기화할까요?')) {
+        events = [];
+        recalculateAll();
+      }
+    }
+
+    recalculateAll();
+    refreshAllPrices();
+    fetchSoloStakingApy();
+  </script>
+</body>
+</html>
